@@ -8,4 +8,3 @@ app.include_router(document_routes.router)
 @app.get("/")
 def home():
     return {"message": "Enterprise Knowledge Assistant API"}
-

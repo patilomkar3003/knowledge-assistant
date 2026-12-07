@@ -1,16 +1,30 @@
 from fastapi import APIRouter,HTTPException
+from fastapi import UploadFile, File
+import zipfile
+import io
 from app.schemas.document_schema import DocumentCreate
 from app.services.document_service import create_document
 from app.services.document_service import get_all_documents
 from app.services.document_service import get_document
 from app.services.document_service import delete_document
 
+import uuid
+from pathlib import Path   #pathlib is python's inbuilt module used to work with file directory paths
+
+UPLOAD_DIR = Path("uploads")    #it just creates a python object representing directory 
+UPLOAD_DIR.mkdir(exist_ok=True) #mkdir creates the directory 
+
+ALLOWED_MIME_TYPES = {                   #used in file validation (MIME)
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".txt": "text/plain"
+}
+
 router = APIRouter()
 @router.get("/documents")
 def get_documents():
     result= get_all_documents()
-    return {"message": "Document route is working",
-            "documents": result}
+    return result
 
 @router.post("/documents")
 def create_document_route(document: DocumentCreate):
@@ -45,3 +59,79 @@ def delete_document_route(document_id: int):
         "document": result
     }
 
+@router.post("/documents/upload")
+async def upload_document(file: UploadFile = File(...)):
+
+    allowed_extensions = {".pdf", ".docx", ".txt"}    #extension validation
+    extension = Path(file.filename).suffix.lower()
+    if extension not in allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format"
+        )
+
+    expected_mime = ALLOWED_MIME_TYPES[extension]
+
+    if file.content_type != expected_mime:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid file MIME type"
+        )
+        
+    contents = await file.read()
+
+    if len(contents) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file is empty"
+        )
+
+    file_signature = contents[:5]
+    if extension == ".pdf" and file_signature != b"%PDF-":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid PDF file content"
+    )
+
+    print("Extension:", extension)
+    print("MIME:", file.content_type)
+    print("First 10 bytes:", contents[:10])
+    print("Is ZIP:", zipfile.is_zipfile(io.BytesIO(contents)))
+    if extension == ".docx":
+        try:
+            with zipfile.ZipFile(io.BytesIO(contents)) as docx_file:
+                if "word/document.xml" not in docx_file.namelist():
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Invalid DOCX file content"
+                    )
+        except zipfile.BadZipFile:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid DOCX file content"
+            )
+
+    if extension == ".txt":
+        try:
+            contents.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid TXT file content"
+            )    
+
+    unique_filename = f"{uuid.uuid4()}_{file.filename}"
+    file_path = UPLOAD_DIR / unique_filename   # / is used to join two paths in pathlib
+    with open(file_path, "wb") as f:
+        f.write(contents)
+
+    document = {
+        "filename": file.filename,
+        "stored_filename": unique_filename,
+        "file_type": extension,
+        "file_path": str(file_path),
+        "file_size": len(contents)
+    }
+    # Store metadata using service layer
+    result = create_document(document)
+    return result

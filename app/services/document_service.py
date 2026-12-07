@@ -3,7 +3,7 @@ next_document_id = 1
 
 def create_document(document):
     global next_document_id
-
+    
     document_id = next_document_id
     next_document_id += 1
 
