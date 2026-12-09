@@ -20,22 +20,39 @@ ALLOWED_MIME_TYPES = {                   #used in file validation (MIME)
     ".txt": "text/plain"
 }
 
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+from app.database import get_db
+
+
 router = APIRouter()
 @router.get("/documents")
-def get_documents():
-    result= get_all_documents()
+def get_documents(db: Session = Depends(get_db)):
+    result = get_all_documents(db)
     return result
 
 @router.post("/documents")
-def create_document_route(document: DocumentCreate):
-    result = create_document(document.model_dump())
+def create_document_route(
+    document: DocumentCreate,
+    db: Session = Depends(get_db)
+    ):
+    result = create_document(db, document.model_dump())
+
     return {
         "message": "Document created successfully",
         "document": result
     }
+
+
+
 @router.get("/documents/{document_id}")
-def get_document_route(document_id: int):
-    result = get_document(document_id)
+def get_document_route(
+    document_id: int,
+    db: Session = Depends(get_db)
+):
+    result = get_document(db, document_id)
+
     if result is None:
         raise HTTPException(
             status_code=404,
@@ -46,9 +63,14 @@ def get_document_route(document_id: int):
         "document": result
     }
 
+
 @router.delete("/documents/{document_id}")
-def delete_document_route(document_id: int):
-    result = delete_document(document_id)
+def delete_document_route(
+    document_id: int,
+    db: Session = Depends(get_db)
+):
+    result = delete_document(db, document_id)
+
     if result is None:
         raise HTTPException(
             status_code=404,
@@ -59,8 +81,11 @@ def delete_document_route(document_id: int):
         "document": result
     }
 
+
 @router.post("/documents/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)):
 
     allowed_extensions = {".pdf", ".docx", ".txt"}    #extension validation
     extension = Path(file.filename).suffix.lower()
@@ -132,6 +157,11 @@ async def upload_document(file: UploadFile = File(...)):
         "file_path": str(file_path),
         "file_size": len(contents)
     }
-    # Store metadata using service layer
-    result = create_document(document)
-    return result
+    # Store metadata in PostgreSQL using service layer
+    result = create_document(db, document)
+
+    return {
+        "message": "Document uploaded and saved successfully",
+        "document": result
+    }
+
