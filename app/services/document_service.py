@@ -1,6 +1,4 @@
-
 from app.document_model import Document
-
 
 def create_document(db, document):
     new_document = Document(**document)

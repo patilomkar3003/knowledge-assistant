@@ -7,6 +7,11 @@ from app.services.document_service import create_document
 from app.services.document_service import get_all_documents
 from app.services.document_service import get_document
 from app.services.document_service import delete_document
+from app.services.document_processor import process_document
+from app.services.vector_db_service import store_chunks
+from app.schemas.document_schema import DocumentSearch
+from app.services.embedding_service import generate_query_embedding
+from app.services.vector_db_service import search_similar_chunks
 
 import uuid
 from pathlib import Path   #pathlib is python's inbuilt module used to work with file directory paths
@@ -160,8 +165,40 @@ async def upload_document(
     # Store metadata in PostgreSQL using service layer
     result = create_document(db, document)
 
-    return {
-        "message": "Document uploaded and saved successfully",
-        "document": result
-    }
+    # Extract text from uploaded document
+    chunk_data, embeddings = process_document(str(file_path), result.document_id, file.filename)
 
+    store_chunks(chunk_data, embeddings)
+
+
+
+    return {
+    "message": "Document uploaded and processed successfully",
+    "document": result,
+    "total_chunks": len(chunk_data),
+    "chunks": chunk_data
+}
+
+@router.post("/documents/search")
+def search_documents(search_request: DocumentSearch):
+    query_embedding = generate_query_embedding(search_request.query)
+
+    results = search_similar_chunks(
+    query_embedding,
+    top_k=3,
+    document_id=search_request.document_id
+)
+    retrieved_chunks = []
+
+    for result in results:
+        chunk_text = result.payload["text"]
+        retrieved_chunks.append(chunk_text)
+
+    retrieved_context = "\n\n".join(retrieved_chunks)
+
+    return{
+        "query": search_request.query,
+        "document_id": search_request.document_id,
+        "total_results": len(results),
+        "retrieved_context": retrieved_context
+    }
