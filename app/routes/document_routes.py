@@ -13,6 +13,12 @@ from app.schemas.document_schema import DocumentSearch
 from app.services.embedding_service import generate_query_embedding
 from app.services.vector_db_service import search_similar_chunks
 
+import os
+from dotenv import load_dotenv
+from langchain_groq import ChatGroq
+from langchain_core.prompts import ChatPromptTemplate
+
+
 import uuid
 from pathlib import Path   #pathlib is python's inbuilt module used to work with file directory paths
 
@@ -179,6 +185,23 @@ async def upload_document(
     "chunks": chunk_data
 }
 
+prompt_template = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        """You are an enterprise knowledge assistant.
+        Answer only using the provided context.
+        Do not use your general knowledge.
+        Never invent information.
+        If the answer is not available in the context,
+        say you don't have enough information in the provided documents."""
+    ),
+    (
+        "human",
+        "Context:\n{context}\n\nQuestion:\n{question}"
+    )
+])
+
+
 @router.post("/documents/search")
 def search_documents(search_request: DocumentSearch):
     query_embedding = generate_query_embedding(search_request.query)
@@ -196,9 +219,34 @@ def search_documents(search_request: DocumentSearch):
 
     retrieved_context = "\n\n".join(retrieved_chunks)
 
+    if not retrieved_chunks:
+        return {
+            "query": search_request.query,
+            "document_id": search_request.document_id,
+            "total_results": 0,
+            "retrieved_context": "",
+            "answer": "I don't have enough information in the provided documents."
+        }
+
+
+    prompt = prompt_template.invoke({
+        "context": retrieved_context,
+        "question": search_request.query
+})
+    
+    load_dotenv()
+    llm = ChatGroq(
+        model="openai/gpt-oss-120b",
+        temperature=0,
+        groq_api_key=os.getenv("GROQ_API_KEY")
+    )
+
+    response = llm.invoke(prompt)
+    generated_answer = response.content
+
     return{
         "query": search_request.query,
         "document_id": search_request.document_id,
-        "total_results": len(results),
-        "retrieved_context": retrieved_context
+        "retrieved_context": retrieved_context,
+        "answer":generated_answer
     }
