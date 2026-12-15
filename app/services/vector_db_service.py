@@ -1,6 +1,8 @@
 from qdrant_client import QdrantClient, models
 import uuid
 from qdrant_client.models import Filter, FieldCondition, MatchValue
+from qdrant_client.http.exceptions import UnexpectedResponse
+
 
 client = QdrantClient(
     url="http://localhost:6333"
@@ -60,5 +62,8 @@ def search_similar_chunks(query_embedding, top_k=3, document_id=None):
         with_payload=True
     )
 
-    return results.points
-    
+    filtered_results = [
+    result for result in results.points
+    if result.score >= 0.13
+]
+    return filtered_results

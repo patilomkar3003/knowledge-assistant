@@ -19,6 +19,11 @@ from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 
 
+from groq import APIConnectionError, APITimeoutError, RateLimitError, AuthenticationError
+from httpx import ConnectError, TimeoutException
+from qdrant_client.http.exceptions import ResponseHandlingException
+
+
 import uuid
 from pathlib import Path   #pathlib is python's inbuilt module used to work with file directory paths
 
@@ -206,11 +211,25 @@ prompt_template = ChatPromptTemplate.from_messages([
 def search_documents(search_request: DocumentSearch):
     query_embedding = generate_query_embedding(search_request.query)
 
-    results = search_similar_chunks(
-    query_embedding,
-    top_k=3,
-    document_id=search_request.document_id
-)
+    try:
+        results = search_similar_chunks(
+            query_embedding,
+            top_k=3,
+            document_id=search_request.document_id
+        )
+    except ResponseHandlingException:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to connect to the vector database"
+        )
+
+    except TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail="Vector database request timed out"
+        )
+
+
     retrieved_chunks = []
 
     for result in results:
@@ -241,9 +260,41 @@ def search_documents(search_request: DocumentSearch):
         groq_api_key=os.getenv("GROQ_API_KEY")
     )
 
-    response = llm.invoke(prompt)
-    generated_answer = response.content
+    try:
+        response = llm.invoke(prompt)
+        generated_answer = response.content
 
+    except APITimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="LLM request timed out"
+        )
+
+    except APIConnectionError:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to connect to the LLM service"
+        )
+
+    except RateLimitError:
+        raise HTTPException(
+            status_code=429,
+            detail="LLM rate limit exceeded. Please try again later."
+        )
+
+    except AuthenticationError:
+        raise HTTPException(
+            status_code=500,
+            detail="LLM authentication configuration error"
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while generating the answer"
+        )
+
+    
     return{
         "query": search_request.query,
         "document_id": search_request.document_id,
