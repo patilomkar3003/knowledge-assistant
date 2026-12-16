@@ -195,10 +195,11 @@ prompt_template = ChatPromptTemplate.from_messages([
         "system",
         """You are an enterprise knowledge assistant.
         Answer only using the provided context.
-        Do not use your general knowledge.
-        Never invent information.
-        If the answer is not available in the context,
-        say you don't have enough information in the provided documents."""
+        1. Context-based answers: Every factual claim must be supported by the provided context.
+        2. Abstention: If the context doesn't contain enough information, say: "I don't have enough information in the provided documents."
+        3. No assumptions: Don't use outside knowledge or infer missing details.
+        4. Conflicting information: If retrieved documents disagree, explain the conflict and identify the sources rather than arbitrarily choosing one.
+        5. Do not merge conflicting values into a single answer or assume which document is newer unless the context explicitly establishes that."""
     ),
     (
         "human",
@@ -231,11 +232,23 @@ def search_documents(search_request: DocumentSearch):
 
 
     retrieved_chunks = []
+    retrieved_sources= []
 
     for result in results:
         chunk_text = result.payload["text"]
+        filename= result.payload["filename"]
+        document_id= result.payload["document_id"]
+        chunk_number= result.payload["chunk_number"]
+        score=result.score
         retrieved_chunks.append(chunk_text)
 
+        retrieved_source={
+            "filename": filename,
+            "document_id": document_id,
+            "chunk_number": chunk_number,
+            "score": score
+        }
+        retrieved_sources.append(retrieved_source)
     retrieved_context = "\n\n".join(retrieved_chunks)
 
     if not retrieved_chunks:
@@ -243,8 +256,7 @@ def search_documents(search_request: DocumentSearch):
             "query": search_request.query,
             "document_id": search_request.document_id,
             "total_results": 0,
-            "retrieved_context": "",
-            "answer": "I don't have enough information in the provided documents."
+            "answer": "I don't have enough information in the provided documents, no llm invike"
         }
 
 
@@ -298,6 +310,7 @@ def search_documents(search_request: DocumentSearch):
     return{
         "query": search_request.query,
         "document_id": search_request.document_id,
-        "retrieved_context": retrieved_context,
-        "answer":generated_answer
+        "answer":generated_answer,
+        "retrieved_sources": retrieved_sources,
+        "total_results": len(retrieved_sources)
     }

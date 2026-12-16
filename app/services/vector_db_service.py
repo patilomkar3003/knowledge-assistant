@@ -2,6 +2,8 @@ from qdrant_client import QdrantClient, models
 import uuid
 from qdrant_client.models import Filter, FieldCondition, MatchValue
 from qdrant_client.http.exceptions import UnexpectedResponse
+from qdrant_client.models import Filter, FieldCondition, MatchValue
+
 
 
 client = QdrantClient(
@@ -67,3 +69,26 @@ def search_similar_chunks(query_embedding, top_k=3, document_id=None):
     if result.score >= 0.13
 ]
     return filtered_results
+
+
+
+def delete_document_chunks(document_id):
+    # Delete all Qdrant points belonging to this document
+
+    query_filter = Filter(
+        must=[
+            FieldCondition(
+                key="document_id",
+                match=MatchValue(value=document_id)
+                )
+            ]
+)
+    client.delete(
+    collection_name="document_chunks",
+    points_selector=models.FilterSelector(
+        filter=query_filter
+    )
+)
+    print("deleted")
+    return f"Deleted chunks for document ID {document_id}"
+
