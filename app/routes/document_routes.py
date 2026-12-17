@@ -13,15 +13,21 @@ from app.schemas.document_schema import DocumentSearch
 from app.services.embedding_service import generate_query_embedding
 from app.services.vector_db_service import search_similar_chunks
 
+from app.services.vector_db_service import delete_document_chunks
+
+
 import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
 
 
 from groq import APIConnectionError, APITimeoutError, RateLimitError, AuthenticationError
 from httpx import ConnectError, TimeoutException
 from qdrant_client.http.exceptions import ResponseHandlingException
+
+
 
 
 import uuid
@@ -259,11 +265,6 @@ def search_documents(search_request: DocumentSearch):
             "answer": "I don't have enough information in the provided documents, no llm invike"
         }
 
-
-    prompt = prompt_template.invoke({
-        "context": retrieved_context,
-        "question": search_request.query
-})
     
     load_dotenv()
     llm = ChatGroq(
@@ -272,9 +273,15 @@ def search_documents(search_request: DocumentSearch):
         groq_api_key=os.getenv("GROQ_API_KEY")
     )
 
+    chain = prompt_template | llm | StrOutputParser()
+
     try:
-        response = llm.invoke(prompt)
-        generated_answer = response.content
+        generated_answer = chain.invoke({
+            "context": retrieved_context,
+            "question": search_request.query
+        })
+    
+
 
     except APITimeoutError:
         raise HTTPException(
