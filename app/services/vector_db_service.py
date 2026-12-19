@@ -92,3 +92,27 @@ def delete_document_chunks(document_id):
     print("deleted")
     return f"Deleted chunks for document ID {document_id}"
 
+
+def get_all_document_chunks():
+    all_records = []
+    offset = None
+
+    while True:
+        records, next_page = client.scroll(
+            collection_name="document_chunks",
+            limit=100,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False
+        )
+
+        all_records.extend(records)
+
+        if next_page is None:
+            break
+
+        offset = next_page
+
+    return all_records
+
+

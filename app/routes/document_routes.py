@@ -28,6 +28,7 @@ from httpx import ConnectError, TimeoutException
 from qdrant_client.http.exceptions import ResponseHandlingException
 
 
+from app.services.hybrid_retrieval import hybrid_search
 
 
 import uuid
@@ -216,11 +217,10 @@ prompt_template = ChatPromptTemplate.from_messages([
 
 @router.post("/documents/search")
 def search_documents(search_request: DocumentSearch):
-    query_embedding = generate_query_embedding(search_request.query)
 
     try:
-        results = search_similar_chunks(
-            query_embedding,
+        results = hybrid_search(
+            search_request.query,
             top_k=3,
             document_id=search_request.document_id
         )
@@ -241,12 +241,13 @@ def search_documents(search_request: DocumentSearch):
     retrieved_sources= []
 
     for result in results:
-        chunk_text = result.payload["text"]
-        filename= result.payload["filename"]
-        document_id= result.payload["document_id"]
-        chunk_number= result.payload["chunk_number"]
-        score=result.score
-        retrieved_chunks.append(chunk_text)
+        chunk_text = result["text"]
+
+        filename = result["metadata"]["filename"]
+        document_id = result["metadata"]["document_id"]
+        chunk_number = result["metadata"]["chunk_number"]
+
+        score = result["rrf_score"]
 
         retrieved_source={
             "filename": filename,
@@ -255,6 +256,7 @@ def search_documents(search_request: DocumentSearch):
             "score": score
         }
         retrieved_sources.append(retrieved_source)
+        retrieved_chunks.append(chunk_text)
     retrieved_context = "\n\n".join(retrieved_chunks)
 
     if not retrieved_chunks:
