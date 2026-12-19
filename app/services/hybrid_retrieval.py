@@ -3,18 +3,18 @@ from app.services.embedding_service import generate_query_embedding
 from app.services.sparse_retrieval import search_sparse
 
 
-def hybrid_search(query, top_k=3, document_id=None):
+def hybrid_search(query, candidate_k=10, document_id=None):
     query_embedding = generate_query_embedding(query)
 
     dense_results = search_similar_chunks(
         query_embedding,
-        top_k=top_k,
+        top_k=candidate_k,
         document_id=document_id
     )
 
     sparse_results = search_sparse(
         query,
-        top_k=top_k,
+        top_k=candidate_k,
         document_id=document_id
     )
     chunk_data = {}
@@ -60,7 +60,7 @@ def hybrid_search(query, top_k=3, document_id=None):
     )
 
     final_results = []
-    for chunk_id, score in sorted_chunks[:top_k]:
+    for chunk_id, score in sorted_chunks[:candidate_k]:
         result = {
             "text": chunk_data[chunk_id]["text"],
             "metadata": chunk_data[chunk_id]["metadata"],
