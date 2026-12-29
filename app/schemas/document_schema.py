@@ -9,5 +9,7 @@ class DocumentCreate(BaseModel):
 class DocumentSearch(BaseModel):
     query: Annotated[str, Field(min_length=1, description="Enter your question")]
     document_id: Annotated[Optional[int], Field(default=None)]
+    thread_id: Annotated[Optional[str], Field(default=None)]
 
+    
     

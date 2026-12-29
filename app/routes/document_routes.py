@@ -15,6 +15,8 @@ from app.services.vector_db_service import search_similar_chunks
 
 from app.services.vector_db_service import delete_document_chunks
 
+from app.services.agentic_assistant import ask_assistant
+    
 
 import os
 from dotenv import load_dotenv
@@ -215,111 +217,17 @@ prompt_template = ChatPromptTemplate.from_messages([
     )
 ])
 
+
 @router.post("/documents/search")
 def search_documents(search_request: DocumentSearch):
 
+    thread_id = search_request.thread_id or str(uuid.uuid4())
+
     try:
-        # Stage 1: Hybrid retrieval
-        results = hybrid_search(
-            search_request.query,
-            candidate_k=10,
+        assistant_result = ask_assistant(
+            query=search_request.query,
+            thread_id=thread_id,
             document_id=search_request.document_id
-        )
-
-        # Stage 2: Cross-Encoder reranking
-        reranked_results = rerank_results(
-            search_request.query,
-            results,
-            top_k=3
-        )
-
-    except ResponseHandlingException:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to connect to the vector database"
-        )
-
-    except TimeoutException:
-        raise HTTPException(
-            status_code=504,
-            detail="Vector database request timed out"
-        )
-
-    retrieved_chunks = []
-    retrieved_sources = []
-
-    for result in reranked_results:
-
-        chunk_text = result["text"]
-
-        filename = result["metadata"]["filename"]
-        document_id = result["metadata"]["document_id"]
-        chunk_number = result["metadata"]["chunk_number"]
-
-        score = result["rerank_score"]
-
-        retrieved_source = {
-            "filename": filename,
-            "document_id": document_id,
-            "chunk_number": chunk_number,
-            "score": score,
-            "rrf_score": result["rrf_score"]
-        }
-
-        retrieved_sources.append(retrieved_source)
-        retrieved_chunks.append(chunk_text)
-
-    retrieved_context = "\n\n".join(retrieved_chunks)
-
-
-    if not retrieved_chunks:
-        return {
-            "query": search_request.query,
-            "document_id": search_request.document_id,
-            "total_results": 0,
-            "answer": "I don't have enough information in the provided documents, no llm invike"
-        }
-
-    
-    load_dotenv()
-    llm = ChatGroq(
-        model="openai/gpt-oss-120b",
-        temperature=0,
-        groq_api_key=os.getenv("GROQ_API_KEY")
-    )
-
-    chain = prompt_template | llm | StrOutputParser()
-
-    try:
-        generated_answer = chain.invoke({
-            "context": retrieved_context,
-            "question": search_request.query
-        })
-    
-
-
-    except APITimeoutError:
-        raise HTTPException(
-            status_code=504,
-            detail="LLM request timed out"
-        )
-
-    except APIConnectionError:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to connect to the LLM service"
-        )
-
-    except RateLimitError:
-        raise HTTPException(
-            status_code=429,
-            detail="LLM rate limit exceeded. Please try again later."
-        )
-
-    except AuthenticationError:
-        raise HTTPException(
-            status_code=500,
-            detail="LLM authentication configuration error"
         )
 
     except Exception:
@@ -328,11 +236,22 @@ def search_documents(search_request: DocumentSearch):
             detail="An unexpected error occurred while generating the answer"
         )
 
-    
-    return{
+    retrieved_sources = assistant_result["sources"]
+
+    if not retrieved_sources:
+        return {
+            "query": search_request.query,
+            "document_id": search_request.document_id,
+            "thread_id": thread_id,
+            "total_results": 0,
+            "answer": "I don't have enough information in the provided documents."
+        }
+
+    return {
         "query": search_request.query,
         "document_id": search_request.document_id,
-        "answer":generated_answer,
+        "thread_id": thread_id,
+        "answer": assistant_result["answer"],
         "retrieved_sources": retrieved_sources,
         "total_results": len(retrieved_sources)
     }
