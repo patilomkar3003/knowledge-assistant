@@ -8,16 +8,16 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 from langchain_groq import ChatGroq
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import StateGraph, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-from langgraph.checkpoint.memory import MemorySaver
+#from langgraph.checkpoint.memory import MemorySaver
 from langchain.tools import ToolRuntime
 
 from app.services.hybrid_retrieval import hybrid_search
 from app.services.reranking_service import rerank_results
 
-memory = MemorySaver()
+from langgraph.checkpoint.redis import RedisSaver
 
 load_dotenv()
 api_key=os.getenv('GROQ_API_KEY')
@@ -28,6 +28,15 @@ llm = ChatGroq(
     api_key=api_key,
     temperature=0
 )
+
+redis_url = os.getenv(
+    "REDIS_URL",
+    "redis://localhost:6379"
+)
+
+checkpointer = RedisSaver(redis_url=redis_url)
+checkpointer.setup()
+
 
 @tool
 def search_uploaded_documents(query: str, runtime: ToolRuntime):
@@ -56,13 +65,11 @@ class AssistantState(TypedDict):
     document_id: int | None
 
 
-
 def chatbot(state: AssistantState):
 
     response = llm_with_tools.invoke(state["messages"])
 
     return {"messages": [response]}
-
 
 
 builder = StateGraph(AssistantState)
@@ -80,7 +87,8 @@ builder.add_conditional_edges(
 
 builder.add_edge("tools", "chatbot")
 
-graph = builder.compile(checkpointer=memory)
+graph = builder.compile(checkpointer=checkpointer)
+
 
 
 def ask_assistant(query: str, thread_id: str, document_id: int = None):
