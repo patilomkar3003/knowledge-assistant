@@ -191,14 +191,17 @@ async def upload_document(
 
     store_chunks(chunk_data, embeddings)
 
-
-
     return {
     "message": "Document uploaded and processed successfully",
-    "document": result,
-    "total_chunks": len(chunk_data),
-    "chunks": chunk_data
+    "document_id": result.document_id,
+    "filename": result.filename,
+    "file_type": result.file_type,
+    "total_chunks": len(chunk_data)
 }
+
+
+
+    
 
 prompt_template = ChatPromptTemplate.from_messages([
     (
