@@ -6,9 +6,12 @@ from qdrant_client.models import Filter, FieldCondition, MatchValue
 
 
 
+import os
+
 client = QdrantClient(
-    url="http://localhost:6333"
+    url=os.getenv("QDRANT_URL", "http://localhost:6333")
 )
+
 def create_collection():
     if not client.collection_exists("document_chunks"):
         client.create_collection(

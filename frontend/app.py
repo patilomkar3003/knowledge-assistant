@@ -2,6 +2,7 @@
 import streamlit as st
 import requests
 import uuid
+import os 
 
 # --------------------------------------------------
 # CONFIGURATION
@@ -13,10 +14,11 @@ st.set_page_config(
     layout="wide"
 )
 
-UPLOAD_API = "http://127.0.0.1:8000/documents/upload"
-DOCUMENT_API = "http://127.0.0.1:8000/documents"
-CHAT_API = "http://127.0.0.1:8000/documents/search"
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
+UPLOAD_API = f"{API_BASE_URL}/documents/upload"
+DOCUMENT_API = f"{API_BASE_URL}/documents"
+CHAT_API = f"{API_BASE_URL}/documents/search"
 
 # --------------------------------------------------
 # SESSION STATE

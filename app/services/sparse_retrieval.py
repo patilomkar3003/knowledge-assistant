@@ -1,33 +1,48 @@
+
 from rank_bm25 import BM25Okapi
 from app.services.vector_db_service import get_all_document_chunks
 
-records = get_all_document_chunks()
-print("Total records:", len(records))
-
 chunks = []
 metadata = []
+bm25 = None
 
-for record in records:
 
-    chunks.append(record.payload["text"])
+def load_sparse_data():
 
-    metadata.append({
-        "document_id": record.payload["document_id"],
-        "filename": record.payload["filename"],
-        "chunk_number": record.payload["chunk_number"]
-    })
+    global chunks, metadata, bm25
 
-    tokenized_chunks = [
-    chunk.lower().split()
-    for chunk in chunks
-]
+    records = get_all_document_chunks()
 
-    bm25 = BM25Okapi(tokenized_chunks)
-print("Total chunks:", len(chunks))    
+    chunks = []
+    metadata = []
 
+    for record in records:
+
+        chunks.append(record.payload["text"])
+
+        metadata.append({
+            "document_id": record.payload["document_id"],
+            "filename": record.payload["filename"],
+            "chunk_number": record.payload["chunk_number"]
+        })
+
+    if chunks:
+        tokenized_chunks = [
+            chunk.lower().split()
+            for chunk in chunks
+        ]
+
+        bm25 = BM25Okapi(tokenized_chunks)
+    else:
+        bm25 = None
+
+    print("Total chunks:", len(chunks))
 
 
 def search_sparse(query, top_k=3, document_id=None):
+
+    if not chunks:
+        return []
 
     tokenized_query = query.lower().split()
 

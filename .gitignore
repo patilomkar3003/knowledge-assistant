@@ -7,3 +7,5 @@ venv/
 .pytest_cache/
 *.log
 uploads/
+!.env.example
+requirements_full.txt
